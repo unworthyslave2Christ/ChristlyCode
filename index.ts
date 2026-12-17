@@ -16,41 +16,89 @@ const SAFE_PREFIXES = [
     "head", "tail", "wc", "git log", "git status", "git diff"
 ]
 
-function isSafe(command: string): boolean{
-    return SAFE_PREFIXES.some((p) => command.trim().startsWith(p))
+
+
+interface BashOperations{
+    exec(command: string): Promise<{stdout: string; exitCode: number}>
 }
 
-const bash = tool({
-    description: `Execute a shell command in the working directory.
-    WHEN TO USE: running build commands, installing packages, running tests,
-    WHEN NOT TO USE: reading file contents (use read instead).
-        Searching for patterns (use grep instead).
-    DO NOT USE FOR: reading files (use read), searching code (use grep).
-    USAGE: command is a single shell string. Commands not in the safe-prefix        allowlist are blocked and return a clear error message    
-    EXAMPLES:
-        -   List files: command "ls -la"
-        -   Check git status: command "git status"
-        -   Run a test suite: command "npm test"
-    `,
-    inputSchema: z.object({
-        command: z.string().describe("Shell command to execute")
-    }),
-    execute: async ({command}) => {
-        if (!isSafe(command)){
-            return `Blocked: "${command}" requires approval. Only safe commands (${SAFE_PREFIXES.join(", ")}) run automatically.`
+function createBashTool(
+    operations: BashOperations, 
+    // safePrefixes: string[]
+    requiresApproval: (input: {command: string}) => boolean
+){
+    // function isSafe(command: string): boolean{
+    //     return safePrefixes.some((p) => command.trim().startsWith(p))
+    // }
+
+    return tool({
+        description: `Execute a shell command in the working directory.
+        WHEN TO USE: running build commands, installing packages, running tests,
+        WHEN NOT TO USE: reading file contents (use read instead).
+            Searching for patterns (use grep instead).
+        DO NOT USE FOR: reading files (use read), searching code (use grep).
+        USAGE: command is a single shell string. Commands not in the safe-prefix allowlist are blocked and return a clear error message    
+        EXAMPLES:
+            -   List files: command "ls -la"
+            -   Check git status: command "git status"
+            -   Run a test suite: command "npm test"
+        `,
+        inputSchema: z.object({
+            command: z.string().describe("Shell command to execute")
+        }),
+        execute: async ({command}) => {
+            if (!requiresApproval({command})){
+                return `Blocked: "${command}" requires approval.`
+            }
+
+            const {stdout} = await operations.exec(command)
+            return stdout || "(no output)"
+         
         }
-        try {
+    })
+
+}
+
+
+const localOps: BashOperations = {
+    exec: async (command) => {
+        try{
             const stdout = execSync(command, {
                 cwd,
                 encoding: "utf-8",
                 timeout: 30_000
             });
-            return stdout || "(no output)"
-        } catch (e: any){
-            return `Exit ${e.status ?? 1}: ${e.stdout || e.stderr || e.message || ""}`
+            return {stdout, exitCode: 0}
+        } catch(e: any){
+             return {
+                stdout: e.stdout || e.stderr || e.message || "",
+                exitCode: e.status ?? 1
+             }
         }
+        
     }
-})
+}
+
+const mockOps: BashOperations = {
+    exec: async (command) => {
+        new Promise((resolve) => setTimeout(resolve, 1000))
+        return {stdout: "(pretend output)", exitCode: 0}
+    }
+}
+
+// Interactive: human approves anything not on the safe list
+const bash = createBashTool(localOps, createApproval({mode: "interactive"}))
+
+// Background: auto-approve everything (CI, automation)
+// const bash = createBashTool(localOps, createApproval({mode: "background"}))
+
+// Delegated: subagent inherits a trust slice from its parent
+// const bash = createBashTool(
+//     localOps,
+//     createApproval({mode: "delegated", trust: ["pwd", "find .", "git status"]})
+// )
+
+
 
 
 const read = tool({
@@ -146,6 +194,22 @@ const grep = tool({
     // ... execute with execSync gap
 })
 
+type ApprovalConfig = 
+    | {mode: "interactive"}
+    | {mode: "background"}
+    | {mode: "delegated"; trust: string[]}
+
+function createApproval(config: ApprovalConfig){
+    return ({command} : {command: string}) => {
+        if (config.mode === "background") return false
+
+        if (config.mode === "delegated") {
+            return !config.trust.some((p) => command.trim().startsWith(p))
+        }
+
+        return !SAFE_PREFIXES.some((p) => command.trim().startsWith(p))
+    }
+}
 
 const agent = new ToolLoopAgent({
     model: 'mistral/mistral-small',
@@ -156,6 +220,12 @@ const agent = new ToolLoopAgent({
         bash: bash
     },
     stopWhen: isStepCount(10),
+    // toolApproval: {
+    //     bash: ({command}) => {
+    //         if (SAFE_PREFIXES.some((p) => command.startsWith(p))) return "not-applicable"
+    //         return "user-approval"
+    //     }
+    // }
     
 })
 console.log(`process.argv[0]: ${process.argv[0]}`)
