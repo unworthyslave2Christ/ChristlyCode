@@ -11,6 +11,42 @@ dotenv.config({path: ".env.local"})
 const cwd = process.argv[2] || process.cwd()
 console.log("process.argv[2]: ", cwd)
 
+const SAFE_PREFIXES = [
+    "ls", "1s", "cat", "echo", "pwd", "which", "find",
+    "head", "tail", "wc", "git log", "git status", "git diff"
+]
+
+function isSafe(command: string): boolean{
+    return SAFE_PREFIXES.some((p) => command.trim().startsWith(p))
+}
+
+const bash = tool({
+    description: `Execute a shell command in the working directory.
+    WHEN TO USE: running build commands, installing packages, running tests,
+    WHEN NOT TO USE: reading file contents (use read instead).
+        Searching for patterns (use grep instead).
+    DO NOT USE FOR: reading files (use read), searching code (use grep).    
+    `,
+    inputSchema: z.object({
+        command: z.string().describe("Shell command to execute")
+    }),
+    execute: async ({command}) => {
+        if (!isSafe(command)){
+            return `Blocked: "${command}" requires approval. Only safe commands (${SAFE_PREFIXES.join(", ")}) run automatically.`
+        }
+        try {
+            const stdout = execSync(command, {
+                cwd,
+                encoding: "utf-8",
+                timeout: 30_000
+            });
+            return stdout || "(no output)"
+        } catch (e: any){
+            return `Exit ${e.status ?? 1}: ${e.stdout || e.stderr || e.message || ""}`
+        }
+    }
+})
+
 
 const read = tool({
   description: `Read a file from the project. Returns numbered lines.
@@ -99,7 +135,11 @@ const grep = tool({
 const agent = new ToolLoopAgent({
     model: 'mistral/mistral-small',
     instructions: `You are a coding agent. \nWorking direcory: ${cwd}`,
-    tools: {read, grep},
+    tools: {
+        readTool: read, 
+        grepTool: grep, 
+        bashTool: bash
+    },
     stopWhen: isStepCount(10),
     
 })
