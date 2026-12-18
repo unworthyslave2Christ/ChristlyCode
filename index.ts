@@ -6,6 +6,13 @@ import {readFileSync, existsSync} from "node:fs"
 import {resolve, join} from "node:path"
 import {execSync} from "node:child_process"
 import {buildSystemPrompt} from "./src/system"
+import {createLocalSandbox} from "./src/sandbox-local"
+import {
+    createReadTool,
+    createGrepTool,
+    createBashTool
+} from "./src/tools"
+
 
 
 dotenv.config({path: ".env.local"})
@@ -24,42 +31,42 @@ interface BashOperations{
     exec(command: string): Promise<{stdout: string; exitCode: number}>
 }
 
-function createBashTool(
-    operations: BashOperations, 
-    // safePrefixes: string[]
-    requiresApproval: (input: {command: string}) => boolean
-){
-    // function isSafe(command: string): boolean{
-    //     return safePrefixes.some((p) => command.trim().startsWith(p))
-    // }
+// function createBashTool(
+//     operations: BashOperations, 
+//     // safePrefixes: string[]
+//     requiresApproval: (input: {command: string}) => boolean
+// ){
+//     // function isSafe(command: string): boolean{
+//     //     return safePrefixes.some((p) => command.trim().startsWith(p))
+//     // }
 
-    return tool({
-        description: `Execute a shell command in the working directory.
-        WHEN TO USE: running build commands, installing packages, running tests,
-        WHEN NOT TO USE: reading file contents (use read instead).
-            Searching for patterns (use grep instead).
-        DO NOT USE FOR: reading files (use read), searching code (use grep).
-        USAGE: command is a single shell string. Commands not in the safe-prefix allowlist are blocked and return a clear error message    
-        EXAMPLES:
-            -   List files: command "ls -la"
-            -   Check git status: command "git status"
-            -   Run a test suite: command "npm test"
-        `,
-        inputSchema: z.object({
-            command: z.string().describe("Shell command to execute")
-        }),
-        execute: async ({command}) => {
-            if (!requiresApproval({command})){
-                return `Blocked: "${command}" requires approval.`
-            }
+//     return tool({
+//         description: `Execute a shell command in the working directory.
+//         WHEN TO USE: running build commands, installing packages, running tests,
+//         WHEN NOT TO USE: reading file contents (use read instead).
+//             Searching for patterns (use grep instead).
+//         DO NOT USE FOR: reading files (use read), searching code (use grep).
+//         USAGE: command is a single shell string. Commands not in the safe-prefix allowlist are blocked and return a clear error message    
+//         EXAMPLES:
+//             -   List files: command "ls -la"
+//             -   Check git status: command "git status"
+//             -   Run a test suite: command "npm test"
+//         `,
+//         inputSchema: z.object({
+//             command: z.string().describe("Shell command to execute")
+//         }),
+//         execute: async ({command}) => {
+//             if (!requiresApproval({command})){
+//                 return `Blocked: "${command}" requires approval.`
+//             }
 
-            const {stdout} = await operations.exec(command)
-            return stdout || "(no output)"
+//             const {stdout} = await operations.exec(command)
+//             return stdout || "(no output)"
          
-        }
-    })
+//         }
+//     })
 
-}
+// }
 
 
 const localOps: BashOperations = {
@@ -89,7 +96,7 @@ const mockOps: BashOperations = {
 }
 
 // Interactive: human approves anything not on the safe list
-const bash = createBashTool(localOps, createApproval({mode: "interactive"}))
+// const bash = createBashTool(localOps, createApproval({mode: "interactive"}))
 
 // Background: auto-approve everything (CI, automation)
 // const bash = createBashTool(localOps, createApproval({mode: "background"}))
@@ -103,98 +110,98 @@ const bash = createBashTool(localOps, createApproval({mode: "interactive"}))
 
 
 
-const read = tool({
-  description: `Read a file from the project. Returns numbered lines.
-WHEN TO USE: viewing file contents, checking configs, reading source code,
-    examining specific lines with offset/limit
-WHEN NOT TO USE: searching for patterns across files (use grep instead).
-    Running commands (use bash instead)
-DO NOT USE FOR: searching code(use grep), executing commands (use bash), 
-    modifying files (use edit or write).
-USAGE: path is relative to working directory. offset and limit are optional.
-    Output is capped at 500 lines
-`,
-  inputSchema: z.object({
-    path: z.string().describe("File path relative to working directory"),
-    offset: z.number().optional().describe("Start line (1-indexed)"),
-    limit: z.number().optional().describe("Max lines to return"),
-  }),
-  execute: async ({ path: filePath, offset, limit }) => {
-    const abs = resolve(cwd, filePath);
-    const content = readFileSync(abs, "utf-8");
-    let lines = content.split("\n");
+// const read = tool({
+//   description: `Read a file from the project. Returns numbered lines.
+// WHEN TO USE: viewing file contents, checking configs, reading source code,
+//     examining specific lines with offset/limit
+// WHEN NOT TO USE: searching for patterns across files (use grep instead).
+//     Running commands (use bash instead)
+// DO NOT USE FOR: searching code(use grep), executing commands (use bash), 
+//     modifying files (use edit or write).
+// USAGE: path is relative to working directory. offset and limit are optional.
+//     Output is capped at 500 lines
+// `,
+//   inputSchema: z.object({
+//     path: z.string().describe("File path relative to working directory"),
+//     offset: z.number().optional().describe("Start line (1-indexed)"),
+//     limit: z.number().optional().describe("Max lines to return"),
+//   }),
+//   execute: async ({ path: filePath, offset, limit }) => {
+//     const abs = resolve(cwd, filePath);
+//     const content = readFileSync(abs, "utf-8");
+//     let lines = content.split("\n");
  
-    if (offset) lines = lines.slice(offset - 1);
-    if (limit) lines = lines.slice(0, limit);
+//     if (offset) lines = lines.slice(offset - 1);
+//     if (limit) lines = lines.slice(0, limit);
  
-    const MAX_LINES = 500;
-    const truncated = lines.length > MAX_LINES;
-    if (truncated) lines = lines.slice(0, MAX_LINES);
+//     const MAX_LINES = 500;
+//     const truncated = lines.length > MAX_LINES;
+//     if (truncated) lines = lines.slice(0, MAX_LINES);
  
-    const numbered = lines.map((l, i) => `${(offset || 1) + i}: ${l}`);
-    return truncated
-      ? numbered.join("\n") + `\n... (truncated at ${MAX_LINES} lines)`
-      : numbered.join("\n");
-  },
-});
+//     const numbered = lines.map((l, i) => `${(offset || 1) + i}: ${l}`);
+//     return truncated
+//       ? numbered.join("\n") + `\n... (truncated at ${MAX_LINES} lines)`
+//       : numbered.join("\n");
+//   },
+// });
 
 // TODO: ALWAYS  PRAISE THE LORD
 
-const grep = tool({
-    description: `Search file contents using regex. Returns matching lines with file paths. 
-    WHEN TO USE: finding patterns across multiple files, locating function definitions, searching for imports, finding TODOs or error messages. 
-    WHEN NOT TO USE: reading a known file (use read instead).  
-        Running commands (use bash instead)
-    DO NOT USE FOR: reading files(use read), listing directories(use bash), modifying files(use edit)
-    USAGE: pattern is a regex string. glob filters by file extension.
-        Results are capped at 50 matches
-    EXAMPLES:
-        -   Find all TODO comments: pattern "TODO" glob "*.ts"
-        -   Find function definitions: pattern "function \\w+" glob "*.ts"
-        -   Find imports of a package: pattern "from 'express'" glob "*.ts"
-    `,
-    inputSchema: z.object({
-        pattern: z.string().describe("Regex pattern to search for"),
-        path: z.string().optional().describe("Directory to search (default: working dir)") ,
-        glob: z.string().optional().describe("File glov filter, e.g. '*.ts' ")
-    }),
-    execute: async ({pattern, path: searchPath, glob: globFilter}) => {
-        const dir = resolve(cwd, searchPath || ".")
-        const escapedPattern = pattern.replace(/'/g, `'\\''`)
-        const escapedGlob = (globFilter || "*").replace(/'/g, `'\\''`)
-        const cmd = `grep -rn --exclude-dir=node_modules --exclude-dir=.git --include='${escapedGlob}' -E '${escapedPattern}' '${dir}' 2>/dev/null`;
+// const grep = tool({
+//     description: `Search file contents using regex. Returns matching lines with file paths. 
+//     WHEN TO USE: finding patterns across multiple files, locating function definitions, searching for imports, finding TODOs or error messages. 
+//     WHEN NOT TO USE: reading a known file (use read instead).  
+//         Running commands (use bash instead)
+//     DO NOT USE FOR: reading files(use read), listing directories(use bash), modifying files(use edit)
+//     USAGE: pattern is a regex string. glob filters by file extension.
+//         Results are capped at 50 matches
+//     EXAMPLES:
+//         -   Find all TODO comments: pattern "TODO" glob "*.ts"
+//         -   Find function definitions: pattern "function \\w+" glob "*.ts"
+//         -   Find imports of a package: pattern "from 'express'" glob "*.ts"
+//     `,
+//     inputSchema: z.object({
+//         pattern: z.string().describe("Regex pattern to search for"),
+//         path: z.string().optional().describe("Directory to search (default: working dir)") ,
+//         glob: z.string().optional().describe("File glov filter, e.g. '*.ts' ")
+//     }),
+//     execute: async ({pattern, path: searchPath, glob: globFilter}) => {
+//         const dir = resolve(cwd, searchPath || ".")
+//         const escapedPattern = pattern.replace(/'/g, `'\\''`)
+//         const escapedGlob = (globFilter || "*").replace(/'/g, `'\\''`)
+//         const cmd = `grep -rn --exclude-dir=node_modules --exclude-dir=.git --include='${escapedGlob}' -E '${escapedPattern}' '${dir}' 2>/dev/null`;
 
-        try{
-            const stdout = execSync(cmd, {encoding: "utf-8", timeout: 10_000})
-            const lines = stdout.trim().split("\\n").filter(Boolean)
+//         try{
+//             const stdout = execSync(cmd, {encoding: "utf-8", timeout: 10_000})
+//             const lines = stdout.trim().split("\\n").filter(Boolean)
 
-            const MAX_MATCHES = 50
-            const truncated = lines.length > MAX_MATCHES
-            const result = truncated ? lines.slice(0, MAX_MATCHES) : lines
+//             const MAX_MATCHES = 50
+//             const truncated = lines.length > MAX_MATCHES
+//             const result = truncated ? lines.slice(0, MAX_MATCHES) : lines
 
-            return truncated
-                ? result.join("\\n") + `\\n... (${lines.length} total, showing first ${MAX_MATCHES})`
-                : result.join("\\n") || "No matches found."
-        } catch(error: any){
-            const stdout = String(error?.stdout || "").trim()
-            if (stdout){
-                const lines = stdout.split("\\n").filter(Boolean)
-                const MAX_MATCHES = 50
-                const truncated = lines.length > MAX_MATCHES;
+//             return truncated
+//                 ? result.join("\\n") + `\\n... (${lines.length} total, showing first ${MAX_MATCHES})`
+//                 : result.join("\\n") || "No matches found."
+//         } catch(error: any){
+//             const stdout = String(error?.stdout || "").trim()
+//             if (stdout){
+//                 const lines = stdout.split("\\n").filter(Boolean)
+//                 const MAX_MATCHES = 50
+//                 const truncated = lines.length > MAX_MATCHES;
 
 
-                const result = truncated ? lines.slice(0, MAX_MATCHES) : lines
+//                 const result = truncated ? lines.slice(0, MAX_MATCHES) : lines
 
-                return truncated
-                    ? result.join("\\n") + `\\n... (${lines.length} total, showing first ${MAX_MATCHES})`
-                    : result.join("\\n")   
-            }
-            return "No matches found."
-        }
+//                 return truncated
+//                     ? result.join("\\n") + `\\n... (${lines.length} total, showing first ${MAX_MATCHES})`
+//                     : result.join("\\n")   
+//             }
+//             return "No matches found."
+//         }
  
-    }
-    // ... execute with execSync gap
-})
+//     }
+//     // ... execute with execSync gap
+// })
 
 type ApprovalConfig = 
     | {mode: "interactive"}
@@ -218,12 +225,18 @@ const projectContext = existsSync(agentsPath)
     ? readFileSync(agentsPath, "utf-8")
     : undefined
 
+const sandbox = createLocalSandbox(cwd)
 
+const tools = {
+    read: createReadTool(sandbox),
+    grep: createGrepTool(sandbox),
+    bash: createBashTool(sandbox, createApproval({mode: "interactive"}))
+}
 
 const instructions = buildSystemPrompt({
     workingDirectory: cwd,
     sandboxType: "local",
-    toolNames: Object.keys({read, grep, bash}),
+    toolNames: Object.keys(tools),
     // gitBranch: "main",
     projectContext
 })
@@ -231,11 +244,7 @@ const instructions = buildSystemPrompt({
 const agent = new ToolLoopAgent({
     model: 'mistral/mistral-small',
     instructions,
-    tools: {
-        read: read, 
-        grep: grep, 
-        bash: bash
-    },
+    tools: tools,
     stopWhen: isStepCount(10),
     // toolApproval: {
     //     bash: ({command}) => {
@@ -246,7 +255,7 @@ const agent = new ToolLoopAgent({
     
 })
 
-
+console.log(`Sandbox: ${sandbox.type}`)
 console.log(`process.argv[0]: ${process.argv[0]}`)
 const prompt = process.argv.slice(3).join(" ") || "Hello!"
 console.log("prompt: ", prompt)
