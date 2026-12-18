@@ -2,10 +2,11 @@ import {ToolLoopAgent, isStepCount, tool} from 'ai'
 import {mistral} from "@ai-sdk/mistral"
 import dotenv from "dotenv"
 import {file, z} from 'zod'
-import {readFileSync} from "node:fs"
-import {resolve} from "node:path"
+import {readFileSync, existsSync} from "node:fs"
+import {resolve, join} from "node:path"
 import {execSync} from "node:child_process"
 import {buildSystemPrompt} from "./src/system"
+
 
 dotenv.config({path: ".env.local"})
 
@@ -212,11 +213,19 @@ function createApproval(config: ApprovalConfig){
     }
 }
 
+const agentsPath = join(cwd, "AGENTS.md")
+const projectContext = existsSync(agentsPath)
+    ? readFileSync(agentsPath, "utf-8")
+    : undefined
+
+
+
 const instructions = buildSystemPrompt({
     workingDirectory: cwd,
     sandboxType: "local",
     toolNames: Object.keys({read, grep, bash}),
-    // gitBranch: "main"
+    // gitBranch: "main",
+    projectContext
 })
 
 const agent = new ToolLoopAgent({
