@@ -257,7 +257,12 @@ const agent = new ToolLoopAgent({
     //         if (SAFE_PREFIXES.some((p) => command.startsWith(p))) return "not-applicable"
     //         return "user-approval"
     //     }
-    // }
+    // },
+    onStepEnd: ({usage, stepNumber})=> {
+        console.error(
+            `Step ${stepNumber}: ${usage.inputTokens} input, ${usage.outputTokens} output`
+        )
+    }
     
 })
 
