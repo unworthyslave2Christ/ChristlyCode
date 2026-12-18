@@ -215,7 +215,8 @@ function createApproval(config: ApprovalConfig){
 const instructions = buildSystemPrompt({
     workingDirectory: cwd,
     sandboxType: "local",
-    toolNames: Object.keys({read, grep, bash})
+    toolNames: Object.keys({read, grep, bash}),
+    // gitBranch: "main"
 })
 
 const agent = new ToolLoopAgent({
