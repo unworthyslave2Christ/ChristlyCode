@@ -7,6 +7,7 @@ import {resolve, join} from "node:path"
 import {execSync} from "node:child_process"
 import {buildSystemPrompt} from "./src/system"
 import {createLocalSandbox} from "./src/sandbox-local"
+import { createJustBashSandbox } from './src/sandbox-just-bash'
 import {
     createReadTool,
     createGrepTool,
@@ -225,7 +226,12 @@ const projectContext = existsSync(agentsPath)
     ? readFileSync(agentsPath, "utf-8")
     : undefined
 
-const sandbox = createLocalSandbox(cwd)
+
+const sandboxType =  process.env.SANDBOX || "local"
+const sandbox = 
+    sandboxType === "just-bash"
+        ? await createJustBashSandbox(cwd)
+        : createLocalSandbox(cwd)
 
 const tools = {
     read: createReadTool(sandbox),
@@ -235,7 +241,7 @@ const tools = {
 
 const instructions = buildSystemPrompt({
     workingDirectory: cwd,
-    sandboxType: "local",
+    sandboxType: sandboxType,
     toolNames: Object.keys(tools),
     // gitBranch: "main",
     projectContext
