@@ -5,6 +5,7 @@ import {file, z} from 'zod'
 import {readFileSync} from "node:fs"
 import {resolve} from "node:path"
 import {execSync} from "node:child_process"
+import {buildSystemPrompt} from "./src/system"
 
 dotenv.config({path: ".env.local"})
 
@@ -211,9 +212,15 @@ function createApproval(config: ApprovalConfig){
     }
 }
 
+const instructions = buildSystemPrompt({
+    workingDirectory: cwd,
+    sandboxType: "local",
+    toolNames: Object.keys({read, grep, bash})
+})
+
 const agent = new ToolLoopAgent({
     model: 'mistral/mistral-small',
-    instructions: `You are a coding agent. \nWorking direcory: ${cwd}`,
+    instructions,
     tools: {
         read: read, 
         grep: grep, 
@@ -228,9 +235,12 @@ const agent = new ToolLoopAgent({
     // }
     
 })
+
+
 console.log(`process.argv[0]: ${process.argv[0]}`)
 const prompt = process.argv.slice(3).join(" ") || "Hello!"
 console.log("prompt: ", prompt)
+console.log("instuctions: ", instructions)
 console.log("process.argv: ", process.argv)
 const {text, steps} = await agent.generate({prompt})
 console.log(text)
