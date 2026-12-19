@@ -1,4 +1,4 @@
-import {ToolLoopAgent, isStepCount, tool} from 'ai'
+import {ToolLoopAgent, isStepCount, pruneMessages, tool} from 'ai'
 import {mistral} from "@ai-sdk/mistral"
 import dotenv from "dotenv"
 import {file, z} from 'zod'
@@ -13,6 +13,7 @@ import {
     createGrepTool,
     createBashTool
 } from "./src/tools"
+import { addCacheControl } from './src/cache'
 
 
 
@@ -260,9 +261,14 @@ const agent = new ToolLoopAgent({
     // },
     onStepEnd: ({usage, stepNumber})=> {
         console.error(
-            `Step ${stepNumber}: ${usage.inputTokens} input, ${usage.outputTokens} output`
+            `Step ${stepNumber}: ${usage.inputTokens} input, ${usage.outputTokens} output, ${usage.inputTokenDetails.cacheReadTokens ?? 0} token(s) cached, cache writes: ${usage.inputTokenDetails.cacheWriteTokens} tokens`
         )
-    }
+    },
+    prepareStep: ({messages}) => ({
+        messages: addCacheControl(
+                pruneMessages({messages, toolCalls: "before-last-3-messages"})
+            )
+        })
     
 })
 

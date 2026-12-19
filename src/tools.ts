@@ -134,3 +134,15 @@ export function createGrepTool(sandbox: Sandbox){
         // ... execute with execSync gap
     }) 
 }
+
+const MAX_BASH_CHARS = 5000
+
+// const stdout = result.stdout || "(no output)"
+// const cappedStdout =
+//     stdout.length > MAX_BASH_CHARS
+//         ? stdout.slice(-MAX_BASH_CHARS)+
+//         `\n... (truncated showing last ${MAX_BASH_CHARS} chars)`
+//         : stdout
+
+
+// return cappedStdout
