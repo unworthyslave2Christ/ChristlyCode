@@ -11,7 +11,8 @@ import { createJustBashSandbox } from './src/sandbox-just-bash'
 import {
     createReadTool,
     createGrepTool,
-    createBashTool
+    createBashTool,
+    createTaskTool
 } from "./src/tools"
 import { addCacheControl } from './src/cache'
 
@@ -210,7 +211,7 @@ type ApprovalConfig =
     | {mode: "background"}
     | {mode: "delegated"; trust: string[]}
 
-function createApproval(config: ApprovalConfig){
+export function createApproval(config: ApprovalConfig){
     return ({command} : {command: string}) => {
         if (config.mode === "background") return false
 
@@ -248,10 +249,14 @@ const instructions = buildSystemPrompt({
     projectContext
 })
 
+const tools_with_task = {
+    ...tools,
+    task: createTaskTool(sandbox, {read: tools.read, grep: tools.grep})
+}
 const agent = new ToolLoopAgent({
     model: 'mistral/mistral-small',
     instructions,
-    tools: tools,
+    tools: tools_with_task,
     stopWhen: isStepCount(10),
     // toolApproval: {
     //     bash: ({command}) => {
