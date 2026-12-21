@@ -216,3 +216,81 @@ DO NOT USE FOR: single-step tasks the parent can do directly.`,
     },
   });
 }
+
+
+export function createAskUserTool(){
+  return tool({
+    description: `Ask the user a multiple-choice question.
+      WHEN TO USE: scoping ambiguous tasks, choosing between approaches, resolving a missing detail before action.
+      WEN NOT TO USE: you already have enough context to proceed.
+      DO NOT USE FOR: rhetorical questions or progress updates
+    `,
+    inputSchema: z.object({
+      question: z.string().describe("The question to ask the user"),
+      options: z
+        .array(z.string())
+        .min(2)
+        .max(4)
+        .describe("Two to four options for the user to pick from")
+
+    }),
+    execute: async ({question,   options}) =>{
+      const formatted = options.map((o, i) => `${i + 1}. ${o} `).join("\n");
+      console.log(`\nQuestion: ${question}\n${formatted}\n`);
+      return `Asked: "${question}"\nOptions:\n${formatted}\n\n(Awaiting user response.)`
+    }
+  })
+}
+
+
+interface TodoItem {
+  id: string;
+  description: string;
+  state: "pending" | "in_progress" | "completed"
+}
+
+const todos: TodoItem[] = []
+
+export function createTodoTool(){
+  return tool({
+    description: `Manage a task list for multi-step work.
+      WHEN TO USE: tasks with 3+ steps, multiple files, or dependencies between changes. Plan once, then track progress as you go.
+      WHEN NOT TO USE: single-file fixes, simple questions, exploratory reads
+      DO NOT USE FOR: status updates to the user (just answer them directly).
+    `,
+    inputSchema: z.object({
+      action: z.enum(['add', 'start', 'complete', 'list']),
+      description: z.string().optional(),
+      id: z.string().optional()
+    }),
+    execute: async ({action, description, id}) => {
+      if (action === 'add'){
+        const item: TodoItem = {
+          id: crypto.randomUUID().slice(0,8),
+          description: description ?? "(unnamed)",
+          state: 'pending'
+        }
+        todos.push(item)
+        return `Added: [${item.id}] ${item.description}`
+      }
+
+
+      if (action === 'start'){
+        const active = todos.find((t) => t.state === "in_progress")
+        if (active){
+          return `Already working on: [${active.id}] ${active.description}. Complete it first.`
+        }
+        const next = todos.find((t) => t.id === id)
+        if (next){
+          next.state = "in_progress"
+          return `Started: [${next.id}] ${next.description}`
+        }
+        return `No todo with id ${id}`
+      }
+
+      return todos  
+        .map((t) => `[${t.state}] ${t.id}: ${t.description}`)
+        .join("\n") || "No todos."
+    }
+  })
+}

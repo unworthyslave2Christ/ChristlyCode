@@ -12,7 +12,9 @@ import {
     createReadTool,
     createGrepTool,
     createBashTool,
-    createTaskTool
+    createTaskTool,
+    createAskUserTool,
+    createTodoTool
 } from "./src/tools"
 import { addCacheControl } from './src/cache'
 
@@ -238,7 +240,9 @@ const sandbox =
 const tools = {
     read: createReadTool(sandbox),
     grep: createGrepTool(sandbox),
-    bash: createBashTool(sandbox, createApproval({mode: "interactive"}))
+    bash: createBashTool(sandbox, createApproval({mode: "delegated", trust: ['bash']})),
+    askUser: createAskUserTool(),
+    todo: createTodoTool()
 }
 
 const instructions = buildSystemPrompt({
