@@ -3,7 +3,8 @@ export interface PromptContext {
     sandboxType: string;
     toolNames: string[];
     gitBranch?: string;
-    projectContext?: string
+    projectContext?: string;
+    verificationCommands?: string[]
 }
 
 
